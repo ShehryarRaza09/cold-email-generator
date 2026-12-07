@@ -66,6 +66,6 @@ then click **Reset Portfolio Database** in the sidebar to re-index it.
 
 ## ⚙️ Options (sidebar)
 
-- **Model** – `llama-3.3-70b-versatile` (best quality) or `llama-3.1-8b-instant` (fastest)
+- **Model** – the list comes live from Groq for your key (Groq retires models over time); the default is `openai/gpt-oss-120b`
 - **Temperature** – higher = more creative
 - **Portfolio items to retrieve** – how many matching projects are given to the LLM

@@ -10,6 +10,32 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Used when the live model list from Groq can't be fetched. Groq retires
+# models over time, so the app asks Groq for the current list when it can.
+DEFAULT_MODEL = "openai/gpt-oss-120b"
+FALLBACK_MODELS = [DEFAULT_MODEL, "openai/gpt-oss-20b", "llama-3.1-8b-instant"]
+# Non-chat models (speech, safety classifiers) that can't write an email
+_NOT_CHAT = ("whisper", "tts", "guard", "prompt-guard", "safeguard", "orpheus", "playai")
+
+
+def list_chat_models(api_key: str | None = None) -> List[str]:
+    """Chat models the key can use right now, best default first."""
+    api_key = (api_key or os.getenv("GROQ_API_KEY") or "").strip()
+    if not api_key:
+        return FALLBACK_MODELS
+    try:
+        from groq import Groq
+        ids = [m.id for m in Groq(api_key=api_key, timeout=10).models.list().data
+               if getattr(m, "active", True)]
+    except Exception as e:
+        logger.warning(f"Could not fetch the Groq model list: {e}")
+        return FALLBACK_MODELS
+    chat = sorted(i for i in ids if not any(x in i.lower() for x in _NOT_CHAT))
+    if not chat:
+        return FALLBACK_MODELS
+    preferred = [m for m in FALLBACK_MODELS if m in chat]
+    return preferred + [m for m in chat if m not in preferred]
+
 def format_tech_stack(value) -> str:
     """Tech stack may be a list (from JSON) or a comma-joined string (from ChromaDB metadata)."""
     if not value:
@@ -22,11 +48,12 @@ def format_tech_stack(value) -> str:
 class EmailGenerator:
     def __init__(
         self,
-        model_name: str = "llama-3.3-70b-versatile",
+        model_name: str = DEFAULT_MODEL,
         temperature: float = 0.7,
+        api_key: str | None = None,
     ):
         load_dotenv()
-        api_key = os.getenv("GROQ_API_KEY")
+        api_key = (api_key or os.getenv("GROQ_API_KEY") or "").strip()
         if not api_key:
             raise ValueError(
                 "GROQ_API_KEY is not set. Add it to your .env file or enter it in the sidebar."
@@ -98,8 +125,10 @@ class EmailGenerator:
             return email
 
         except Exception as e:
+            # Re-raise so the app shows an error instead of presenting the
+            # error text as if it were the email
             logger.error(f"Error generating email: {e}")
-            return f"Error generating email: {str(e)}"
+            raise
 
     def _format_portfolio_items(self, items: List[Dict[str, Any]]) -> str:
         formatted = ""
