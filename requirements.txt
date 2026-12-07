@@ -1,8 +1,6 @@
-streamlit==1.31.0
-langchain==0.1.0
-langchain-openai==0.0.2
-chromadb==0.4.22
-sentence-transformers==2.2.2
-python-dotenv==1.0.0
-pypdf==3.17.4
-openai==1.6.1
+streamlit>=1.31
+langchain-core>=0.2
+langchain-groq>=0.1.6
+chromadb>=0.4.22
+sentence-transformers>=2.7
+python-dotenv>=1.0

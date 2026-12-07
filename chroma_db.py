@@ -2,6 +2,7 @@ import chromadb
 from sentence_transformers import SentenceTransformer
 from typing import List, Dict, Any, Optional, Union
 import logging
+import os
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -12,7 +13,7 @@ class ChromaDBManager:
     def __init__(
         self,
         collection_name: str = "portfolio",
-        persist_directory: str = "./chroma_db",
+        persist_directory: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chroma_db"),
     ):
         self.collection_name = collection_name
         self.persist_directory = persist_directory
@@ -32,7 +33,8 @@ class ChromaDBManager:
             return collection
         except Exception:
             collection = self.client.create_collection(
-                name=self.collection_name
+                name=self.collection_name,
+                metadata={"hnsw:space": "cosine"},
             )
             logger.info(f"Created collection: {self.collection_name}")
             return collection
@@ -60,6 +62,8 @@ class ChromaDBManager:
                 clean = {}
 
                 for key, value in metadata.items():
+                    if value is None:
+                        continue  # ChromaDB metadata values cannot be None
                     if isinstance(value, list):
                         clean[key] = ", ".join(map(str, value))
                     else:
@@ -87,9 +91,12 @@ class ChromaDBManager:
             # Generate embedding for the query
             query_embedding = self.embedding_model.encode(query).tolist() # type: ignore
 
+            count = self.collection.count()
+            if count == 0:
+                raise ValueError("The portfolio collection is empty.")
             results = self.collection.query(
                 query_embeddings=[query_embedding],
-                n_results=n_results,
+                n_results=min(n_results, count),
             )
             logger.info("Similarity search completed.")
             return results # type: ignore
@@ -120,7 +127,8 @@ class ChromaDBManager:
             pass
 
         self.collection = self.client.create_collection(
-            name=self.collection_name
+            name=self.collection_name,
+            metadata={"hnsw:space": "cosine"},
         )
         logger.info("Collection cleared successfully.")
 

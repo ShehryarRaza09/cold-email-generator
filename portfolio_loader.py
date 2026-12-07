@@ -1,4 +1,5 @@
 import json
+import os
 import logging
 from typing import List, Dict, Any
 
@@ -11,7 +12,7 @@ class PortfolioLoader:
     Loads portfolio data from a JSON file.
     """
 
-    def __init__(self, data_path: str = "data/portfolio.json"):
+    def __init__(self, data_path: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "portfolio.json")):
         self.data_path = data_path
         self.portfolio_items: List[Dict[str, Any]] = []
 

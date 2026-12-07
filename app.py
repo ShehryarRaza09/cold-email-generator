@@ -10,7 +10,7 @@ import logging
 
 from portfolio_loader import PortfolioLoader
 from chroma_db import ChromaDBManager
-from email_generator import EmailGenerator
+from email_generator import EmailGenerator, format_tech_stack
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -88,13 +88,10 @@ def initialize_components():
                     chroma.add_portfolio_items(texts, metadatas)
                     st.success("Portfolio database initialized!")
             
-            # Initialize Email Generator
-            email_gen = EmailGenerator()
-            
-            # Store in session state
+            # The email generator is created on demand (it needs GROQ_API_KEY,
+            # which the user may only enter in the sidebar).
             st.session_state.loader = loader
             st.session_state.chroma = chroma
-            st.session_state.email_gen = email_gen
             st.session_state.initialized = True
             st.session_state.portfolio_items = portfolio_items
             
@@ -126,14 +123,14 @@ def main():
         
         # API Key input
         api_key = st.text_input(
-            "OpenAI API Key",
+            "Groq API Key",
             type="password",
-            help="Enter your OpenAI API key. If not provided, uses .env file",
-            value=os.getenv("OPENAI_API_KEY", "")
+            help="Enter your Groq API key (https://console.groq.com/keys). If not provided, uses the .env file",
+            value=os.getenv("GROQ_API_KEY", "")
         )
         
         if api_key:
-            os.environ["OPENAI_API_KEY"] = api_key
+            os.environ["GROQ_API_KEY"] = api_key
             
         st.divider()
         
@@ -193,6 +190,7 @@ def main():
         
         job_description = st.text_area(
             "Job Description",
+            key="job_desc",
             height=300,
             placeholder="Paste the job description here...",
             help="Paste the full job description to generate a tailored email"
@@ -224,8 +222,7 @@ Nice to have:
 - Knowledge of DevOps practices
 - Contributions to open-source projects"""
             
-            job_description = sample_jd
-            st.session_state.job_desc = job_description
+            st.session_state.job_desc = sample_jd
             st.rerun()
         
         # Generate button
@@ -247,8 +244,9 @@ Nice to have:
                         n_results=n_results
                     )
                     
-                    # Generate email
-                    email = st.session_state.email_gen.generate_email_with_context(
+                    # Generate email with the model / temperature chosen in the sidebar
+                    email_gen = EmailGenerator(model_name=model, temperature=temperature)
+                    email = email_gen.generate_email_with_context(
                         job_description, 
                         results
                     )
@@ -264,15 +262,13 @@ Nice to have:
                         for i, metadata in enumerate(metadatas):
                             with st.expander(f"📁 {metadata.get('project', 'Project')}"):
                                 st.write(f"**Role:** {metadata.get('role', 'N/A')}")
-                                st.write(f"**Tech Stack:** {', '.join(metadata.get('tech_stack', []))}")
+                                st.write(f"**Tech Stack:** {format_tech_stack(metadata.get('tech_stack'))}")
                                 if i < len(results['documents'][0]):
                                     st.write(f"**Description:** {results['documents'][0][i]}")
                     
                     # Display email
                     st.subheader("✉️ Your Email")
-                    st.markdown('<div class="email-preview">', unsafe_allow_html=True)
                     st.write(email)
-                    st.markdown('</div>', unsafe_allow_html=True)
                     
                     # Download button
                     st.download_button(
@@ -282,10 +278,9 @@ Nice to have:
                         mime="text/plain"
                     )
                     
-                    # Copy to clipboard button
-                    if st.button("📋 Copy to Clipboard"):
-                        st.write("Email copied to clipboard!")
-                        st.session_state.copied_email = email
+                    # Copyable version (st.code shows a copy-to-clipboard icon)
+                    st.caption("Copy-ready version:")
+                    st.code(email, language=None)
                     
                 except Exception as e:
                     st.error(f"Error generating email: {str(e)}")
@@ -348,9 +343,9 @@ Nice to have:
                     distances = results['distances'][0]
                     
                     for i, metadata in enumerate(metadatas):
-                        with st.expander(f"📁 {metadata.get('project', 'Project')} (Score: {1 - distances[i]:.3f})"):
+                        with st.expander(f"📁 {metadata.get('project', 'Project')} (Similarity: {1 - distances[i]:.3f})"):
                             st.write(f"**Role:** {metadata.get('role', 'N/A')}")
-                            st.write(f"**Tech Stack:** {', '.join(metadata.get('tech_stack', []))}")
+                            st.write(f"**Tech Stack:** {format_tech_stack(metadata.get('tech_stack'))}")
                             st.write(f"**Description:** {documents[i] if i < len(documents) else 'N/A'}")
     
     # Footer
@@ -358,7 +353,7 @@ Nice to have:
     st.markdown(
         """
         <div style='text-align: center; color: #666; font-size: 0.8rem;'>
-        Built with ❤️ using Streamlit, LangChain, and ChromaDB
+        Built with ❤️ using Streamlit, LangChain, Groq, and ChromaDB
         </div>
         """,
         unsafe_allow_html=True
