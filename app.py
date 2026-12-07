@@ -10,7 +10,7 @@ import logging
 
 from portfolio_loader import PortfolioLoader
 from chroma_db import ChromaDBManager
-from email_generator import EmailGenerator, format_tech_stack
+from email_generator import EmailGenerator, format_tech_stack, list_chat_models
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -68,6 +68,41 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
+SAMPLE_JD = """Senior Python Developer - AI/ML
+
+We are seeking an experienced Senior Python Developer to join our AI team. The ideal candidate will have:
+
+Requirements:
+- 5+ years of experience with Python
+- Strong experience with AI/ML frameworks (LangChain, OpenAI, TensorFlow)
+- Experience with vector databases (ChromaDB, Pinecone)
+- Knowledge of cloud platforms (AWS, GCP)
+- Excellent problem-solving skills
+- Strong communication and teamwork abilities
+
+Responsibilities:
+- Develop and maintain AI-powered applications
+- Design and implement machine learning models
+- Optimize system performance and scalability
+- Collaborate with cross-functional teams
+- Mentor junior developers
+
+Nice to have:
+- Experience with Streamlit
+- Knowledge of DevOps practices
+- Contributions to open-source projects"""
+
+
+def load_sample_jd():
+    """Button callback: fill the job description box with the sample."""
+    st.session_state.job_desc = SAMPLE_JD
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def cached_models(api_key):
+    return list_chat_models(api_key)
+
+
 def initialize_components():
     """Initialize and cache components"""
     if 'initialized' not in st.session_state:
@@ -122,25 +157,24 @@ def main():
         st.header("⚙️ Configuration")
         
         # API Key input
+        # Kept in this browser session only (not written to the environment,
+        # so other users of the same server never see it)
         api_key = st.text_input(
             "Groq API Key",
             type="password",
-            help="Enter your Groq API key (https://console.groq.com/keys). If not provided, uses the .env file",
-            value=os.getenv("GROQ_API_KEY", "")
+            key="groq_api_key",
+            help="Enter your Groq API key (https://console.groq.com/keys). "
+                 "If empty, GROQ_API_KEY from the .env file is used.",
         )
-        
-        if api_key:
-            os.environ["GROQ_API_KEY"] = api_key
             
         st.divider()
         
         # Model selection
+        # Live list from Groq for this key (Groq retires models over time)
         model = st.selectbox(
             "Model",
-            [
-                "llama-3.3-70b-versatile",
-                "llama-3.1-8b-instant",
-            ]
+            cached_models(api_key),
+            help="Models your Groq key can use right now."
         )
         
         # Temperature
@@ -197,33 +231,8 @@ def main():
         )
         
         # Add sample job description button
-        if st.button("📋 Load Sample Job Description"):
-            sample_jd = """Senior Python Developer - AI/ML
-
-We are seeking an experienced Senior Python Developer to join our AI team. The ideal candidate will have:
-
-Requirements:
-- 5+ years of experience with Python
-- Strong experience with AI/ML frameworks (LangChain, OpenAI, TensorFlow)
-- Experience with vector databases (ChromaDB, Pinecone)
-- Knowledge of cloud platforms (AWS, GCP)
-- Excellent problem-solving skills
-- Strong communication and teamwork abilities
-
-Responsibilities:
-- Develop and maintain AI-powered applications
-- Design and implement machine learning models
-- Optimize system performance and scalability
-- Collaborate with cross-functional teams
-- Mentor junior developers
-
-Nice to have:
-- Experience with Streamlit
-- Knowledge of DevOps practices
-- Contributions to open-source projects"""
-            
-            st.session_state.job_desc = sample_jd
-            st.rerun()
+        # on_click runs before the script reruns, so the text box can be filled
+        st.button("📋 Load Sample Job Description", on_click=load_sample_jd)
         
         # Generate button
         generate_btn = st.button(
@@ -245,7 +254,8 @@ Nice to have:
                     )
                     
                     # Generate email with the model / temperature chosen in the sidebar
-                    email_gen = EmailGenerator(model_name=model, temperature=temperature)
+                    email_gen = EmailGenerator(model_name=model, temperature=temperature,
+                                               api_key=api_key)
                     email = email_gen.generate_email_with_context(
                         job_description, 
                         results
