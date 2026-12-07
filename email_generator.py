@@ -10,6 +10,15 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+def format_tech_stack(value) -> str:
+    """Tech stack may be a list (from JSON) or a comma-joined string (from ChromaDB metadata)."""
+    if not value:
+        return "N/A"
+    if isinstance(value, str):
+        return value
+    return ", ".join(str(v) for v in value)
+
+
 class EmailGenerator:
     def __init__(
         self,
@@ -18,9 +27,15 @@ class EmailGenerator:
     ):
         load_dotenv()
         api_key = os.getenv("GROQ_API_KEY")
+        if not api_key:
+            raise ValueError(
+                "GROQ_API_KEY is not set. Add it to your .env file or enter it in the sidebar."
+            )
 
+        self.model_name = model_name
+        self.temperature = temperature
         self.llm = ChatGroq(
-            model="llama-3.3-70b-versatile",
+            model=model_name,
             temperature=temperature,
             groq_api_key=api_key, # type: ignore
         )
@@ -92,7 +107,7 @@ class EmailGenerator:
             formatted += f"""
             Project {idx}: {item.get('project', 'Unknown')}
             Role: {item.get('role', 'Not specified')}
-            Tech Stack: {', '.join(item.get('tech_stack', []))}
+            Tech Stack: {format_tech_stack(item.get('tech_stack'))}
             Description: {item.get('description', 'No description')}
             Outcome: {item.get('outcome', 'Not specified')}
             ---
